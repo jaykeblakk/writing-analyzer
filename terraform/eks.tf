@@ -3,6 +3,11 @@ data "aws_iam_role" "github_actions" {
   name = "writing-analyzer-github-actions-ecr-push"
 }
 
+# Created in the IAM console; .github/workflows/terraform-plan.yml runs as this role on pull requests
+data "aws_iam_role" "github_actions_plan" {
+  name = "writing-analyzer-pull-request-plan"
+}
+
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "~> 21.29.0"
@@ -44,6 +49,17 @@ module "eks" {
               type       = "namespace"
               namespaces = [local.app_namespace]
             }
+          }
+        }
+      }
+      # Read-only so pull request plans can refresh Kubernetes resources (no access to Secrets)
+      github_actions_plan = {
+        principal_arn = data.aws_iam_role.github_actions_plan.arn
+        type          = "STANDARD"
+        policy_associations = {
+          view = {
+            policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy"
+            access_scope = { type = "cluster" }
           }
         }
       }
