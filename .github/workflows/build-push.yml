@@ -50,6 +50,8 @@ jobs:
         with:
           context: ${{ matrix.service }}
           push: true
+          # A single plain manifest; attestations are pushed as untagged entries that the ECR untagged-expiry rule would delete
+          provenance: false
           tags: |
             ${{ steps.ecr.outputs.registry }}/writing-analyzer-${{ matrix.service }}:${{ github.sha }}
             ${{ steps.ecr.outputs.registry }}/writing-analyzer-${{ matrix.service }}:latest
