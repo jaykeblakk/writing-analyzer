@@ -1,5 +1,17 @@
-# Copy to terraform.tfvars and customize (or set these in HCP Terraform)
+# Copy to terraform.tfvars and customize
 
-aws_region = "us-west-1"
-cluster_name = "writing-analyzer"
+aws_region      = "us-west-1"
+cluster_name    = "writing-analyzer"
 cluster_version = "1.35"
+
+# RDS PostgreSQL settings
+# Terraform automatically checks if a snapshot exists in AWS:
+# - First run (no snapshot found): creates a fresh DB using db_name, db_username, db_password
+# - Future runs (snapshot found): automatically restores the latest snapshot and deletes the old one
+db_name                           = "writing_analyzer"
+db_username                       = "postgres"
+db_password                       = "CHANGE_ME_STRONG_PASSWORD"
+delete_old_snapshot_after_restore = true
+
+
+

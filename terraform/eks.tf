@@ -1,10 +1,15 @@
+# Created by terraform/ci; the deploy job in .github/workflows/build-push.yml runs as this role
+data "aws_iam_role" "github_actions" {
+  name = "writing-analyzer-github-actions-ecr-push"
+}
+
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
-  version = "~> 21.0"
+  version = "~> 21.29.0"
 
   name                                     = var.cluster_name
-  kubernetes_version                        = var.cluster_version
-  endpoint_public_access                    = true
+  kubernetes_version                       = var.cluster_version
+  endpoint_public_access                   = true
   enable_cluster_creator_admin_permissions = true
 
   # EKS Auto Mode - AWS manages compute, networking, storage
@@ -14,18 +19,36 @@ module "eks" {
     node_pools = ["general-purpose"]
   }
 
-  access_entries = {
-    for i, arn in var.cluster_admin_principal_arns : "admin-${i}" => {
-      principal_arn = arn
-      type          = "STANDARD"
-      policy_associations = {
-        admin = {
-          policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
-          access_scope = { type = "cluster" }
+  access_entries = merge(
+    {
+      for i, arn in var.cluster_admin_principal_arns : "admin-${i}" => {
+        principal_arn = arn
+        type          = "STANDARD"
+        policy_associations = {
+          admin = {
+            policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+            access_scope = { type = "cluster" }
+          }
+        }
+      }
+    },
+    {
+      # Edit rights (deployments, services, etc.) only inside the app namespace
+      github_actions_deploy = {
+        principal_arn = data.aws_iam_role.github_actions.arn
+        type          = "STANDARD"
+        policy_associations = {
+          edit = {
+            policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy"
+            access_scope = {
+              type       = "namespace"
+              namespaces = [local.app_namespace]
+            }
+          }
         }
       }
     }
-  }
+  )
 
   addons = {
     vpc-cni = {

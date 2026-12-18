@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: backend
-          # Update with your ECR URL: ACCOUNT.dkr.ecr.REGION.amazonaws.com/writing-analyzer-backend:latest
+          # Rewritten to the ECR image by kustomization.yaml (deploy with kubectl apply -k k8s/)
           image: writing-analyzer-backend:latest
           imagePullPolicy: IfNotPresent
           ports:

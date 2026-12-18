@@ -17,6 +17,7 @@ spec:
     spec:
       containers:
         - name: frontend
+          # Rewritten to the ECR image by kustomization.yaml (deploy with kubectl apply -k k8s/)
           image: writing-analyzer-frontend:latest
           imagePullPolicy: IfNotPresent
           ports:

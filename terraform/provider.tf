@@ -6,13 +6,37 @@ provider "aws" {
   }
 }
 
+# Authenticates with a short-lived token from the aws CLI, so the CLI must be installed wherever Terraform runs
+provider "kubernetes" {
+  host                   = module.eks.cluster_endpoint
+  cluster_ca_certificate = base64decode(module.eks.cluster_certificate_authority_data)
+
+  exec {
+    api_version = "client.authentication.k8s.io/v1beta1"
+    command     = "aws"
+    args        = ["eks", "get-token", "--cluster-name", module.eks.cluster_name, "--region", var.aws_region]
+  }
+}
+
 terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "6.33.0"
+      version = "~> 6.71.0"
+    }
+    time = {
+      source  = "hashicorp/time"
+      version = "~> 0.14.2"
+    }
+    external = {
+      source  = "hashicorp/external"
+      version = "~> 2.4.2"
+    }
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 3.6.0"
     }
   }
 
-  required_version = ">= 1.5.7"
+  required_version = ">= 1.10.0"
 }

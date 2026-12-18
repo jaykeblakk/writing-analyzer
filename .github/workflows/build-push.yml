@@ -1,0 +1,106 @@
+name: Build, push, and deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "k8s/**"
+      - ".github/workflows/build-push.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write # required to request the OIDC token for AWS
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  CLUSTER_NAME: writing-analyzer
+  NAMESPACE: writing-analyzer
+
+jobs:
+  build-push:
+    name: ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.service }}
+          push: true
+          tags: |
+            ${{ steps.ecr.outputs.registry }}/writing-analyzer-${{ matrix.service }}:${{ github.sha }}
+            ${{ steps.ecr.outputs.registry }}/writing-analyzer-${{ matrix.service }}:latest
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  deploy:
+    name: deploy to EKS
+    needs: build-push
+    runs-on: ubuntu-latest
+    concurrency:
+      group: eks-deploy
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # The cluster is torn down between sessions; images stay in ECR and deploy on the next run
+      - name: Check that the cluster exists
+        id: cluster
+        run: |
+          if aws eks describe-cluster --name "$CLUSTER_NAME" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Cluster $CLUSTER_NAME not found, skipping deploy."
+          fi
+
+      - name: Configure kubectl
+        if: steps.cluster.outputs.exists == 'true'
+        run: aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
+
+      - name: Pin images to this commit
+        if: steps.cluster.outputs.exists == 'true'
+        working-directory: k8s
+        run: |
+          REGISTRY="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.${AWS_REGION}.amazonaws.com"
+          kustomize edit set image \
+            "writing-analyzer-backend=${REGISTRY}/writing-analyzer-backend:${GITHUB_SHA}" \
+            "writing-analyzer-frontend=${REGISTRY}/writing-analyzer-frontend:${GITHUB_SHA}"
+
+      - name: Deploy
+        if: steps.cluster.outputs.exists == 'true'
+        run: |
+          kubectl apply -k k8s/
+          kubectl rollout status deployment/writing-analyzer-backend -n "$NAMESPACE" --timeout=5m
+          kubectl rollout status deployment/writing-analyzer-frontend -n "$NAMESPACE" --timeout=5m

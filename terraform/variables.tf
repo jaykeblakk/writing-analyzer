@@ -17,7 +17,35 @@ variable "cluster_version" {
 }
 
 variable "cluster_admin_principal_arns" {
-  description = "List of IAM principal ARNs (users or roles) to grant cluster admin access. Set in terraform.tfvars or HCP Terraform."
+  description = "IAM principal ARNs (users or roles) granted cluster admin access, in addition to whoever runs Terraform. Include your console user so CloudShell can run kubectl."
   type        = list(string)
-  default     = []
+  default     = ["arn:aws:iam::106933695764:user/cobycarter"]
 }
+
+variable "db_name" {
+  description = "Name of the PostgreSQL database"
+  type        = string
+  default     = "writing_analyzer"
+}
+
+variable "db_username" {
+  description = "Master username for the RDS PostgreSQL instance"
+  type        = string
+  default     = "postgres"
+}
+
+variable "db_password" {
+  description = "Master password for the RDS PostgreSQL instance (required only when creating a fresh DB without a snapshot)"
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
+variable "delete_old_snapshot_after_restore" {
+  description = "If true, deletes the previous snapshot via AWS CLI after the DB has been restored from it (keeps only 1 snapshot at a time)."
+  type        = bool
+  default     = true
+}
+
+
+
