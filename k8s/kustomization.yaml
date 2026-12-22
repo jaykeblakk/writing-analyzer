@@ -1,17 +1,18 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# The writing-analyzer namespace is created by Terraform (terraform/kubernetes.tf), not here,
-# so the GitHub Actions deploy role only needs permissions inside that namespace.
+# Argo CD (terraform/argocd.tf) syncs this folder to the cluster.
+# The writing-analyzer namespace is created by Terraform (terraform/kubernetes.tf), not here.
 resources:
-  - backend.yaml
-  - frontend.yaml
+- backend.yaml
+- frontend.yaml
 
-# CI overrides newTag with the commit SHA on every deploy (kustomize edit set image).
+# CI commits the newly built commit SHA here (kustomize edit set image), which is what Argo CD deploys.
+# List style matches kustomize's own output so those commits only change the tags.
 images:
-  - name: writing-analyzer-backend
-    newName: 106933695764.dkr.ecr.us-west-1.amazonaws.com/writing-analyzer-backend
-    newTag: latest
-  - name: writing-analyzer-frontend
-    newName: 106933695764.dkr.ecr.us-west-1.amazonaws.com/writing-analyzer-frontend
-    newTag: latest
+- name: writing-analyzer-backend
+  newName: 106933695764.dkr.ecr.us-west-1.amazonaws.com/writing-analyzer-backend
+  newTag: b805a5f945d26243370b92f2dff5876f56f7df45
+- name: writing-analyzer-frontend
+  newName: 106933695764.dkr.ecr.us-west-1.amazonaws.com/writing-analyzer-frontend
+  newTag: b805a5f945d26243370b92f2dff5876f56f7df45

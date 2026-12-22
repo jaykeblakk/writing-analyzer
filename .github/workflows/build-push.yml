@@ -1,4 +1,4 @@
-name: Build, push, and deploy
+name: Build, push, and update manifests
 
 on:
   push:
@@ -14,10 +14,13 @@ permissions:
   id-token: write # required to request the OIDC token for AWS
   contents: read
 
+# Runs one at a time in push order, so an older run can never pin its tag over a newer one
+concurrency:
+  group: build-push-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   AWS_REGION: ${{ vars.AWS_REGION }}
-  CLUSTER_NAME: writing-analyzer
-  NAMESPACE: writing-analyzer
 
 jobs:
   build-push:
@@ -27,6 +30,8 @@ jobs:
       fail-fast: false
       matrix:
         service: [backend, frontend]
+    outputs:
+      registry: ${{ steps.ecr.outputs.registry }}
 
     steps:
       - name: Checkout
@@ -58,51 +63,36 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 
-  deploy:
-    name: deploy to EKS
+  # Argo CD watches k8s/ on main and rolls out whatever tag is committed there.
+  # Pushes made with GITHUB_TOKEN don't trigger workflows, so this commit doesn't start another build.
+  update-manifests:
+    name: pin images in k8s/
     needs: build-push
     runs-on: ubuntu-latest
-    concurrency:
-      group: eks-deploy
-      cancel-in-progress: false
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      # The cluster is torn down between sessions; images stay in ECR and deploy on the next run
-      - name: Check that the cluster exists
-        id: cluster
-        run: |
-          if aws eks describe-cluster --name "$CLUSTER_NAME" > /dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Cluster $CLUSTER_NAME not found, skipping deploy."
-          fi
-
-      - name: Configure kubectl
-        if: steps.cluster.outputs.exists == 'true'
-        run: aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
-
       - name: Pin images to this commit
-        if: steps.cluster.outputs.exists == 'true'
         working-directory: k8s
+        env:
+          REGISTRY: ${{ needs.build-push.outputs.registry }}
         run: |
-          REGISTRY="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.${AWS_REGION}.amazonaws.com"
           kustomize edit set image \
             "writing-analyzer-backend=${REGISTRY}/writing-analyzer-backend:${GITHUB_SHA}" \
             "writing-analyzer-frontend=${REGISTRY}/writing-analyzer-frontend:${GITHUB_SHA}"
 
-      - name: Deploy
-        if: steps.cluster.outputs.exists == 'true'
+      - name: Commit and push
         run: |
-          kubectl apply -k k8s/
-          kubectl rollout status deployment/writing-analyzer-backend -n "$NAMESPACE" --timeout=5m
-          kubectl rollout status deployment/writing-analyzer-frontend -n "$NAMESPACE" --timeout=5m
+          if git diff --quiet; then
+            echo "::notice::k8s/kustomization.yaml already pins ${GITHUB_SHA::7}, nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Deploy ${GITHUB_SHA::7}"
+          git pull --rebase
+          git push

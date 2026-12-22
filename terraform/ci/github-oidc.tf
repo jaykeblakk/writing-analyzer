@@ -53,17 +53,7 @@ data "aws_iam_policy_document" "ecr_push" {
     ]
     resources = [for repo in aws_ecr_repository.this : repo.arn]
   }
-
-  # Lets the deploy job look up the cluster to build its kubeconfig.
-  # What it can do inside the cluster is set by its EKS access entry in the main stack (eks.tf).
-  statement {
-    sid       = "EksDescribeCluster"
-    actions   = ["eks:DescribeCluster"]
-    resources = ["arn:aws:eks:${var.aws_region}:${data.aws_caller_identity.current.account_id}:cluster/${var.cluster_name}"]
-  }
 }
-
-data "aws_caller_identity" "current" {}
 
 resource "aws_iam_role_policy" "ecr_push" {
   name   = "ecr-push"

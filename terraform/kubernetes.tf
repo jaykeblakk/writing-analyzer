@@ -1,6 +1,5 @@
-# The app namespace lives in Terraform rather than k8s/ so the GitHub Actions deploy role can be
-# limited to this namespace (namespace-scoped access can't create namespaces).
-# On destroy, deleting it first also removes the frontend's AWS load balancer before the VPC goes away.
+# The app namespace lives in Terraform rather than k8s/ so that on destroy, deleting it removes the
+# frontend's AWS load balancer (created by Argo CD's sync, unknown to Terraform) before the VPC goes away.
 resource "kubernetes_namespace_v1" "app" {
   metadata {
     name = local.app_namespace

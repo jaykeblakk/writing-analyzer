@@ -104,6 +104,25 @@ The infrastructure and deployment manifests are included in `terraform/` and `k8
 - **Docker (`frontend/Dockerfile`, `backend/Dockerfile`)**: Builds the frontend static bundle served by Nginx and the Node.js Express API image.
 - **Kubernetes (`k8s/`)**: Deploys the frontend (`LoadBalancer` service) and backend (`ClusterIP` service) in the `writing-analyzer` namespace, with Nginx proxying `/api/*` requests to the backend service.
 
+### GitOps with Argo CD
+
+The app is deployed by [Argo CD](https://argo-cd.readthedocs.io/), which Terraform installs into the cluster (`terraform/argocd.tf`). Argo CD watches `k8s/` on `main` and keeps the cluster matching it, so a freshly built cluster deploys the app on its own.
+
+1. A push to `main` that changes `backend/` or `frontend/` runs `.github/workflows/build-push.yml`, which builds both images and pushes them to ECR tagged with the commit SHA.
+2. The same workflow commits that SHA into `k8s/kustomization.yaml` ("Deploy abc1234").
+3. Argo CD picks up the commit within about 3 minutes and rolls out the new images.
+
+GitHub Actions never connects to the cluster; it only has access to ECR and the repo. To see what's deployed, check `k8s/kustomization.yaml`. To roll back, revert the "Deploy" commit.
+
+To open the Argo CD UI (it isn't exposed publicly):
+
+```bash
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
+kubectl -n argocd port-forward svc/argocd-server 8080:443
+```
+
+Then browse to https://localhost:8080 (accept the self-signed certificate) and sign in as `admin` with that password.
+
 ### Database Snapshots (RDS) - Cost-Optimized Workflow
 
 This application supports a minimal-cost RDS snapshot workflow (or can run without RDS using in-memory storage):
