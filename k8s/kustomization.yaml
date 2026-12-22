@@ -12,7 +12,7 @@ resources:
 images:
 - name: writing-analyzer-backend
   newName: 106933695764.dkr.ecr.us-west-1.amazonaws.com/writing-analyzer-backend
-  newTag: b805a5f945d26243370b92f2dff5876f56f7df45
+  newTag: 7407780099a7ece247161ae34215d7ac26d0108b
 - name: writing-analyzer-frontend
   newName: 106933695764.dkr.ecr.us-west-1.amazonaws.com/writing-analyzer-frontend
-  newTag: b805a5f945d26243370b92f2dff5876f56f7df45
+  newTag: 7407780099a7ece247161ae34215d7ac26d0108b
