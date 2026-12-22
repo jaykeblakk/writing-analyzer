@@ -52,7 +52,7 @@ function App() {
       <div className="container">
         <header className="header">
           <h1>Writing Analyzer</h1>
-          <p className="subtitle">Analyze your writing and track your progress</p>
+          <p className="subtitle">Analyze your writing and track your progress!</p>
         </header>
 
         <FileUpload
