@@ -1,6 +1,6 @@
-# Created by terraform/ci; the deploy job in .github/workflows/build-push.yml runs as this role
-data "aws_iam_role" "github_actions" {
-  name = "writing-analyzer-github-actions-ecr-push"
+# Created in the IAM console; .github/workflows/terraform-plan.yml runs as this role on pull requests
+data "aws_iam_role" "github_actions_plan" {
+  name = "writing-analyzer-pull-request-plan"
 }
 
 module "eks" {
@@ -33,16 +33,22 @@ module "eks" {
       }
     },
     {
-      # Edit rights (deployments, services, etc.) only inside the app namespace
-      github_actions_deploy = {
-        principal_arn = data.aws_iam_role.github_actions.arn
+      # Read-only so pull request plans can refresh Kubernetes resources
+      github_actions_plan = {
+        principal_arn = data.aws_iam_role.github_actions_plan.arn
         type          = "STANDARD"
         policy_associations = {
-          edit = {
-            policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy"
+          # Everything except Secrets
+          view = {
+            policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy"
+            access_scope = { type = "cluster" }
+          }
+          # Helm stores its release records as Secrets, so reading the Argo CD releases needs Secret access there
+          argocd_admin_view = {
+            policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminViewPolicy"
             access_scope = {
               type       = "namespace"
-              namespaces = [local.app_namespace]
+              namespaces = ["argocd"]
             }
           }
         }

@@ -4,12 +4,6 @@ variable "aws_region" {
   default     = "us-west-1"
 }
 
-variable "cluster_name" {
-  description = "Name of the EKS cluster the deploy job targets (created by the main stack)"
-  type        = string
-  default     = "writing-analyzer"
-}
-
 variable "github_repository" {
   description = "GitHub repository (owner/name) allowed to push images to ECR"
   type        = string

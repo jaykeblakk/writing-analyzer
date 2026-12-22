@@ -22,6 +22,18 @@ variable "cluster_admin_principal_arns" {
   default     = ["arn:aws:iam::106933695764:user/cobycarter"]
 }
 
+variable "gitops_repo_url" {
+  description = "Git repository Argo CD syncs the k8s/ manifests from (must be public, or Argo CD needs credentials)"
+  type        = string
+  default     = "https://github.com/jaykeblakk/writing-analyzer.git"
+}
+
+variable "gitops_branch" {
+  description = "Branch Argo CD syncs from"
+  type        = string
+  default     = "main"
+}
+
 variable "db_name" {
   description = "Name of the PostgreSQL database"
   type        = string
